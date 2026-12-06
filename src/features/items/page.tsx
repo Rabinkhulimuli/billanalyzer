@@ -21,6 +21,7 @@ export default function ItemsFeaturePage() {
   async function load(query = q) {
     try {
       const res = await api.get<ApiResponse<Item[]>>(`/api/v1/items?q=${encodeURIComponent(query)}&page=1&page_size=100`);
+      if (!res?.data) throw new Error("Items response is missing data");
       setItems(res.data);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load items");
@@ -32,6 +33,7 @@ export default function ItemsFeaturePage() {
     try {
       const suffix = includeDeleted ? "?include_deleted=true" : "";
       const res = await api.get<ApiResponse<ItemDetail>>(`/api/v1/items/${id}${suffix}`);
+      if (!res?.data) throw new Error("Item detail response is missing data");
       setSelected(res.data);
       setSelectedIds([]);
     } catch (e) {
@@ -44,10 +46,12 @@ export default function ItemsFeaturePage() {
     void (async () => {
       try {
         const itemsResponse = await api.get<ApiResponse<Item[]>>("/api/v1/items?q=&page=1&page_size=100");
+        if (!itemsResponse?.data) throw new Error("Items response is missing data");
         if (!cancelled) setItems(itemsResponse.data);
         const itemId = new URLSearchParams(window.location.search).get("item_id");
         if (itemId) {
           const detail = await api.get<ApiResponse<ItemDetail>>(`/api/v1/items/${itemId}`);
+          if (!detail?.data) throw new Error("Item detail response is missing data");
           if (!cancelled) setSelected(detail.data);
         }
       } catch (e) {
@@ -58,7 +62,7 @@ export default function ItemsFeaturePage() {
   }, []);
 
   async function addAlias() {
-    if (!selected || !alias.trim()) return;
+    if (!selected?.id || !alias.trim()) return;
     setBusy("alias");
     setError(null);
     try {
@@ -74,7 +78,7 @@ export default function ItemsFeaturePage() {
   }
 
   async function removeAlias(aliasId: string) {
-    if (!selected) return;
+    if (!selected?.id) return;
     setBusy(aliasId);
     setError(null);
     try {
@@ -88,7 +92,7 @@ export default function ItemsFeaturePage() {
   }
 
   async function updateReview(item: DocumentItem) {
-    if (!("document_id" in item) || typeof item.document_id !== "string") {
+    if (!item?.id || !("document_id" in item) || typeof item.document_id !== "string") {
       setError("The transaction has no source document.");
       return;
     }
@@ -96,7 +100,7 @@ export default function ItemsFeaturePage() {
     setError(null);
     try {
       await api.patch(`/api/v1/documents/${item.document_id}/transactions/${item.id}/review`, {
-        needs_review: !item.needs_review,
+        needs_review: !item?.needs_review,
       });
       if (selected) await open(selected.id);
     } catch (e) {
@@ -107,7 +111,7 @@ export default function ItemsFeaturePage() {
   }
 
   async function deleteItem(item: DocumentItem) {
-    if (!("document_id" in item) || typeof item.document_id !== "string") {
+    if (!item?.id || !("document_id" in item) || typeof item.document_id !== "string") {
       setError("The transaction has no source document.");
       return;
     }
@@ -124,7 +128,7 @@ export default function ItemsFeaturePage() {
   }
 
   async function restoreItem(item: DocumentItem) {
-    if (!("document_id" in item) || typeof item.document_id !== "string") {
+    if (!item?.id || !("document_id" in item) || typeof item.document_id !== "string") {
       setError("The transaction has no source document.");
       return;
     }
@@ -167,7 +171,8 @@ export default function ItemsFeaturePage() {
 
   const groupedTransactions = (selected?.transactions ?? []).reduce<Record<string, ItemTransaction[]>>(
     (groups, transaction) => {
-      (groups[transaction.document_id] ??= []).push(transaction);
+      const documentId = transaction?.document_id;
+      if (documentId) (groups[documentId] ??= []).push(transaction);
       return groups;
     },
     {},
@@ -193,31 +198,31 @@ export default function ItemsFeaturePage() {
               <button type="button" onClick={() => setListView("table")} aria-pressed={listView === "table"} className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${listView === "table" ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500 hover:text-slate-900"}`}>Table</button>
             </div>
           </div>
-          {items.length === 0 ? <Empty>No items found.</Empty> : (
-            listView === "cards" ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">{items.map((item) => (
-              <button key={item.id} type="button" onClick={() => void open(item.id)} className={`rounded-xl border p-4 text-left transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md ${selected?.id === item.id ? "border-indigo-300 bg-indigo-50/60 ring-1 ring-indigo-100" : "border-slate-200 bg-white"}`}>
-                <div className="font-semibold text-slate-900">{item.canonical_name}</div><div className="mt-1 break-all font-mono text-xs text-slate-500">{item.normalized_name}</div><div className="mt-3 text-xs text-slate-600">Unit: {item.unit_token ?? "unspecified"}</div>
+          {(items?.length ?? 0) === 0 ? <Empty>No items found.</Empty> : (
+            listView === "cards" ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">{(items ?? []).map((item, index) => item ? (
+              <button key={item?.id ?? index} type="button" disabled={!item?.id} onClick={() => item?.id && void open(item.id)} className={`rounded-xl border p-4 text-left transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md ${selected?.id === item?.id ? "border-indigo-300 bg-indigo-50/60 ring-1 ring-indigo-100" : "border-slate-200 bg-white"}`}>
+                <div className="font-semibold text-slate-900">{item?.canonical_name}</div><div className="mt-1 break-all font-mono text-xs text-slate-500">{item?.normalized_name}</div><div className="mt-3 text-xs text-slate-600">Unit: {item?.unit_token ?? "unspecified"}</div>
               </button>
-            ))}</div> : <div className="overflow-auto rounded-xl border border-slate-200"><table className="w-full min-w-[460px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-3 py-2">Canonical item</th><th className="px-3 py-2">Normalized name</th><th className="px-3 py-2">Unit</th></tr></thead><tbody>{items.map((item) => <tr key={item.id} className={`border-t border-slate-100 transition hover:bg-indigo-50/50 ${selected?.id === item.id ? "bg-indigo-50/70" : ""}`}><td className="px-3 py-3 font-semibold text-slate-900"><button type="button" className="text-left hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-indigo-500" onClick={() => void open(item.id)}>{item.canonical_name}</button></td><td className="px-3 py-3 font-mono text-xs text-slate-500">{item.normalized_name}</td><td className="px-3 py-3 text-slate-600">{item.unit_token ?? "Unspecified"}</td></tr>)}</tbody></table></div>
+            ) : null)}</div> : <div className="overflow-auto rounded-xl border border-slate-200"><table className="w-full min-w-[460px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-3 py-2">Canonical item</th><th className="px-3 py-2">Normalized name</th><th className="px-3 py-2">Unit</th></tr></thead><tbody>{(items ?? []).map((item, index) => item ? <tr key={item?.id ?? index} className={`border-t border-slate-100 transition hover:bg-indigo-50/50 ${selected?.id === item?.id ? "bg-indigo-50/70" : ""}`}><td className="px-3 py-3 font-semibold text-slate-900"><button type="button" className="text-left hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-indigo-500" onClick={() => item?.id && void open(item.id)}>{item?.canonical_name}</button></td><td className="px-3 py-3 font-mono text-xs text-slate-500">{item?.normalized_name}</td><td className="px-3 py-3 text-slate-600">{item?.unit_token ?? "Unspecified"}</td></tr> : null)}</tbody></table></div>
           )}
         </Card>
 
         <div className="space-y-6">
-          <Card title={selected ? selected.canonical_name : "Canonical item detail"}>
+          <Card title={selected?.canonical_name ?? "Canonical item detail"}>
             {!selected ? <Empty>Select an item card.</Empty> : (
               <>
                 <div className="mb-4 grid gap-3 sm:grid-cols-3">
                   <div className="rounded-lg bg-slate-50 p-3 text-sm">
                     <div className="text-xs text-slate-500">Normalized</div>
-                    <div className="break-all font-mono text-xs">{selected.normalized_name}</div>
+                    <div className="break-all font-mono text-xs">{selected?.normalized_name}</div>
                   </div>
                   <div className="rounded-lg bg-slate-50 p-3 text-sm">
                     <div className="text-xs text-slate-500">Unit</div>
-                    <div className="font-medium">{selected.unit_token ?? "-"}</div>
+                    <div className="font-medium">{selected?.unit_token ?? "-"}</div>
                   </div>
                   <div className="rounded-lg bg-slate-50 p-3 text-sm">
                     <div className="text-xs text-slate-500">Source rows</div>
-                    <div className="font-medium">{selected.transactions.length}</div>
+                    <div className="font-medium">{selected?.transactions?.length ?? 0}</div>
                   </div>
                 </div>
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -228,7 +233,7 @@ export default function ItemsFeaturePage() {
                       checked={showDeleted}
                       onChange={(event) => {
                         setShowDeleted(event.target.checked);
-                        void open(selected.id, event.target.checked);
+                        if (selected?.id) void open(selected.id, event.target.checked);
                       }}
                     />
                     Show deleted rows
@@ -243,10 +248,11 @@ export default function ItemsFeaturePage() {
                     <Button disabled={busy !== null} onClick={() => setSelectedIds([])}>Clear</Button>
                   </div>
                 ) : null}
-                {selected.transactions.length === 0 ? <Empty>No current source rows for this item.</Empty> : (
+                {(selected?.transactions?.length ?? 0) === 0 ? <Empty>No current source rows for this item.</Empty> : (
                   <div className="space-y-6">
                     {Object.entries(groupedTransactions).map(([documentId, transactions]) => {
                       const first = transactions[0];
+                      if (!first) return null;
                       return (
                         <section key={documentId}>
                           <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 pb-2">
@@ -288,14 +294,14 @@ export default function ItemsFeaturePage() {
                   <Input value={alias} onChange={(event) => setAlias(event.target.value)} placeholder="Add alias (e.g. Coke 500 ML)" />
                   <Button tone="primary" onClick={() => void addAlias()} disabled={busy !== null}>Add</Button>
                 </div>
-                {selected.aliases.length === 0 ? <div className="text-sm text-slate-500">No aliases.</div> : (
+                {(selected?.aliases?.length ?? 0) === 0 ? <div className="text-sm text-slate-500">No aliases.</div> : (
                   <ul className="space-y-2">
-                    {selected.aliases.map((itemAlias) => (
-                      <li key={itemAlias.id} className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-sm">
-                        <span className="font-mono text-xs">{itemAlias.alias_normalized}</span>
-                        <Button tone="danger" onClick={() => void removeAlias(itemAlias.id)} disabled={busy !== null}>Remove</Button>
+                    {(selected?.aliases ?? []).map((itemAlias, index) => itemAlias ? (
+                      <li key={itemAlias?.id ?? index} className="flex items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-sm">
+                        <span className="font-mono text-xs">{itemAlias?.alias_normalized}</span>
+                        <Button tone="danger" onClick={() => itemAlias?.id && void removeAlias(itemAlias.id)} disabled={busy !== null}>Remove</Button>
                       </li>
-                    ))}
+                    ) : null)}
                   </ul>
                 )}
               </div>

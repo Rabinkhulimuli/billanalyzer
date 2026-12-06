@@ -38,33 +38,36 @@ export async function fetchPageData(): Promise<PageData> {
     api.get<ApiResponse<MergeSuggestion[]>>("/api/v1/merge-suggestions?page=1&page_size=100"),
     api.get<ApiResponse<MergeOperation[]>>("/api/v1/merge-operations?kind=transaction&page=1&page_size=100"),
   ]);
-  const candidates = candidateResponse.data;
-  const suggestions = suggestionResponse.data;
-  const operations = operationResponse.data;
+  if (!candidateResponse?.data || !suggestionResponse?.data || !operationResponse?.data) {
+    throw new Error("Duplicate data response is missing data");
+  }
+  const candidates = candidateResponse.data.filter((candidate) => candidate != null);
+  const suggestions = suggestionResponse.data.filter((suggestion) => suggestion != null);
+  const operations = operationResponse.data.filter((operation) => operation != null);
   const transactionIds = new Set<string>();
   const documentIds = new Set<string>();
 
   for (const candidate of candidates) {
-    if (candidate.kind === "row_exact" || candidate.kind === "row_fuzzy") {
-      if (candidate.primary_id) transactionIds.add(candidate.primary_id);
-      if (candidate.duplicate_id) transactionIds.add(candidate.duplicate_id);
+    if (candidate?.kind === "row_exact" || candidate?.kind === "row_fuzzy") {
+      if (candidate?.primary_id) transactionIds.add(candidate.primary_id);
+      if (candidate?.duplicate_id) transactionIds.add(candidate.duplicate_id);
     } else {
-      if (candidate.primary_id) documentIds.add(candidate.primary_id);
-      if (candidate.duplicate_id) documentIds.add(candidate.duplicate_id);
+      if (candidate?.primary_id) documentIds.add(candidate.primary_id);
+      if (candidate?.duplicate_id) documentIds.add(candidate.duplicate_id);
     }
   }
   for (const suggestion of suggestions) {
-    if (suggestion.kind === "transaction") {
-      if (suggestion.proposed_primary_id) transactionIds.add(suggestion.proposed_primary_id);
-      for (const id of suggestion.member_ids) transactionIds.add(id);
-    } else if (suggestion.kind === "document") {
-      if (suggestion.proposed_primary_id) documentIds.add(suggestion.proposed_primary_id);
-      for (const id of suggestion.member_ids) documentIds.add(id);
+    if (suggestion?.kind === "transaction") {
+      if (suggestion?.proposed_primary_id) transactionIds.add(suggestion.proposed_primary_id);
+      for (const id of suggestion?.member_ids ?? []) if (id) transactionIds.add(id);
+    } else if (suggestion?.kind === "document") {
+      if (suggestion?.proposed_primary_id) documentIds.add(suggestion.proposed_primary_id);
+      for (const id of suggestion?.member_ids ?? []) if (id) documentIds.add(id);
     }
   }
   for (const operation of operations) {
-    transactionIds.add(operation.primary_id);
-    for (const id of operation.member_ids) transactionIds.add(id);
+    if (operation?.primary_id) transactionIds.add(operation.primary_id);
+    for (const id of operation?.member_ids ?? []) if (id) transactionIds.add(id);
   }
 
   const transactionChunks = chunks([...transactionIds], 250);
@@ -83,8 +86,13 @@ export async function fetchPageData(): Promise<PageData> {
   const documentsById = new Map<string, DuplicateDocumentSource>();
   const transactionsById = new Map<string, DuplicateTransactionSource>();
   for (const response of sourceResponses) {
-    for (const document of response.data.documents) documentsById.set(document.id, document);
-    for (const transaction of response.data.transactions) transactionsById.set(transaction.id, transaction);
+    if (!response?.data) throw new Error("Source record response is missing data");
+    for (const document of response?.data?.documents ?? []) {
+      if (document?.id) documentsById.set(document.id, document);
+    }
+    for (const transaction of response?.data?.transactions ?? []) {
+      if (transaction?.id) transactionsById.set(transaction.id, transaction);
+    }
   }
 
   return {
@@ -101,8 +109,8 @@ export async function fetchPageData(): Promise<PageData> {
 export function groupByDocument(
   data: PageData,
 ): { groups: DocumentGroup[]; itemSuggestions: MergeSuggestion[] } {
-  const documentsById = new Map(data.sources.documents.map((document) => [document.id, document]));
-  const transactionsById = new Map(data.sources.transactions.map((transaction) => [transaction.id, transaction]));
+  const documentsById = new Map((data?.sources?.documents ?? []).filter((document) => document?.id).map((document) => [document.id, document]));
+  const transactionsById = new Map((data?.sources?.transactions ?? []).filter((transaction) => transaction?.id).map((transaction) => [transaction.id, transaction]));
   const groups = new Map<string, DocumentGroup>();
   const itemSuggestions: MergeSuggestion[] = [];
 
@@ -132,9 +140,10 @@ export function groupByDocument(
     for (const documentId of sourceDocumentIds) add(getGroup(documentId), value);
   }
 
-  for (const candidate of data.candidates) {
-    const ids = [candidate.primary_id, candidate.duplicate_id].filter((id): id is string => Boolean(id));
-    if (candidate.kind === "row_exact" || candidate.kind === "row_fuzzy") {
+  for (const candidate of data?.candidates ?? []) {
+    if (!candidate) continue;
+    const ids = [candidate?.primary_id, candidate?.duplicate_id].filter((id): id is string => Boolean(id));
+    if (candidate?.kind === "row_exact" || candidate?.kind === "row_fuzzy") {
       addToSourceDocuments(
         ids,
         (id) => transactionsById.get(id)?.document_id,
@@ -151,16 +160,17 @@ export function groupByDocument(
     }
   }
 
-  for (const suggestion of data.suggestions) {
-    if (suggestion.kind === "item") {
+  for (const suggestion of data?.suggestions ?? []) {
+    if (!suggestion) continue;
+    if (suggestion?.kind === "item") {
       itemSuggestions.push(suggestion);
       continue;
     }
     const ids = [
-      ...(suggestion.proposed_primary_id ? [suggestion.proposed_primary_id] : []),
-      ...suggestion.member_ids,
+      ...(suggestion?.proposed_primary_id ? [suggestion.proposed_primary_id] : []),
+      ...(suggestion?.member_ids ?? []),
     ];
-    const getDocumentId = suggestion.kind === "transaction"
+    const getDocumentId = suggestion?.kind === "transaction"
       ? (id: string) => transactionsById.get(id)?.document_id
       : (id: string) => id;
     addToSourceDocuments(
@@ -171,8 +181,9 @@ export function groupByDocument(
     );
   }
 
-  for (const operation of data.operations) {
-    const ids = [operation.primary_id, ...operation.member_ids];
+  for (const operation of data?.operations ?? []) {
+    if (!operation) continue;
+    const ids = [operation?.primary_id, ...(operation?.member_ids ?? [])].filter((id): id is string => Boolean(id));
     addToSourceDocuments(
       ids,
       (id) => transactionsById.get(id)?.document_id,

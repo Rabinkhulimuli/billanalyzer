@@ -20,6 +20,7 @@ export default function UploadsFeaturePage() {
 
   async function loadBatches() {
     const res = await api.get<ApiResponse<UploadBatch[]>>("/api/v1/uploads/batches?page=1&page_size=20");
+    if (!res?.data) throw new Error("Upload batches response is missing data");
     setBatches(res.data);
   }
 
@@ -28,6 +29,7 @@ export default function UploadsFeaturePage() {
     (async () => {
       try {
         const res = await api.get<ApiResponse<UploadBatch[]>>("/api/v1/uploads/batches?page=1&page_size=20");
+        if (!res?.data) throw new Error("Upload batches response is missing data");
         if (!cancelled) { setBatches(res.data); setLoadingBatches(false); }
       } catch (e) {
         if (!cancelled) { setError(e instanceof Error ? e.message : "Failed to load batches"); setLoadingBatches(false); }
@@ -48,6 +50,7 @@ export default function UploadsFeaturePage() {
       if (hintDirection) form.append("hint_direction", hintDirection);
       if (hintDate) form.append("hint_date", hintDate);
       const res = await api.upload<ApiResponse<UploadBatch>>("/api/v1/uploads", form);
+      if (!res?.data) throw new Error("Upload response is missing batch data");
       setResult(res.data);
       await loadBatches();
       setFiles(null);
@@ -110,18 +113,18 @@ export default function UploadsFeaturePage() {
           {!result ? <Empty>Upload files to see per-file results.</Empty> : (
             <div className="space-y-3">
               <div className="flex items-center gap-2 text-sm">
-                <span className="font-medium">Batch {String(result.batch_id || result.id).slice(0, 8)}</span>
-                <Badge tone={statusTone(result.status)}>{result.status}</Badge>
+                <span className="font-medium">Batch {String(result?.batch_id || result?.id || "").slice(0, 8)}</span>
+                <Badge tone={statusTone(result?.status ?? "unknown")}>{result?.status}</Badge>
               </div>
               <div className="overflow-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="text-slate-500"><tr><th className="py-2 pr-3">File</th><th className="py-2 pr-3">Status</th><th className="py-2">Detail</th></tr></thead>
                   <tbody>
-                    {(result.items ?? []).map((item) => (
-                      <tr key={item.batch_item_id} className="border-t border-slate-100">
-                        <td className="py-2 pr-3">{item.original_filename}</td>
-                        <td className="py-2 pr-3"><Badge tone={statusTone(item.status)}>{item.status}</Badge></td>
-                        <td className="py-2 text-slate-600">{item.error || (item.duplicate_of_document_id ? `Duplicate of ${item.duplicate_of_document_id.slice(0, 8)}` : item.document_id ? `Document ${item.document_id.slice(0, 8)}` : "-")}</td>
+                    {(result?.items ?? []).map((item, index) => (
+                      <tr key={item?.batch_item_id ?? index} className="border-t border-slate-100">
+                        <td className="py-2 pr-3">{item?.original_filename}</td>
+                        <td className="py-2 pr-3"><Badge tone={statusTone(item?.status ?? "unknown")}>{item?.status}</Badge></td>
+                        <td className="py-2 text-slate-600">{item?.error || (item?.duplicate_of_document_id ? `Duplicate of ${item.duplicate_of_document_id.slice(0, 8)}` : item?.document_id ? `Document ${item.document_id.slice(0, 8)}` : "-")}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -134,20 +137,20 @@ export default function UploadsFeaturePage() {
 
       <div className="mt-6">
         <Card title="Recent batches">
-          {loadingBatches ? <div aria-label="Loading upload batches" className="animate-pulse space-y-3">{[0, 1, 2].map((row) => <div key={row} className="h-12 rounded-lg bg-slate-100" />)}</div> : batches.length === 0 ? <Empty>No batches yet.</Empty> : (
+          {loadingBatches ? <div aria-label="Loading upload batches" className="animate-pulse space-y-3">{[0, 1, 2].map((row) => <div key={row} className="h-12 rounded-lg bg-slate-100" />)}</div> : (batches?.length ?? 0) === 0 ? <Empty>No batches yet.</Empty> : (
             <div className="overflow-auto">
               <table className="w-full text-left text-sm">
                 <thead className="text-slate-500"><tr><th className="py-2 pr-3">Batch</th><th className="py-2 pr-3">Status</th><th className="py-2 pr-3">Files</th><th className="py-2 pr-3">Created</th><th className="py-2">Finished</th></tr></thead>
                 <tbody>
-                  {batches.map((b) => {
-                    const id = String(b.batch_id || b.id);
+                  {(batches ?? []).map((b, index) => {
+                    const id = String(b?.batch_id || b?.id || index);
                     return (
                       <tr key={id} className="border-t border-slate-100">
                         <td className="py-2 pr-3 font-mono text-xs">{id.slice(0, 8)}</td>
-                        <td className="py-2 pr-3"><Badge tone={statusTone(b.status)}>{b.status}</Badge></td>
-                        <td className="py-2 pr-3">{b.file_count ?? b.total_files ?? "-"}</td>
-                        <td className="py-2 pr-3 text-slate-600">{new Date(b.created_at).toLocaleString()}</td>
-                        <td className="py-2 text-slate-600">{b.finished_at ? new Date(b.finished_at).toLocaleString() : "-"}</td>
+                        <td className="py-2 pr-3"><Badge tone={statusTone(b?.status ?? "unknown")}>{b?.status}</Badge></td>
+                        <td className="py-2 pr-3">{b?.file_count ?? b?.total_files ?? "-"}</td>
+                        <td className="py-2 pr-3 text-slate-600">{b?.created_at ? new Date(b.created_at).toLocaleString() : "-"}</td>
+                        <td className="py-2 text-slate-600">{b?.finished_at ? new Date(b.finished_at).toLocaleString() : "-"}</td>
                       </tr>
                     );
                   })}

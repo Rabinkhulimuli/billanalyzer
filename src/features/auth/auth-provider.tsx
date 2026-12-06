@@ -45,6 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void api.get<ApiResponse<AuthUser>>("/api/v1/auth/me")
       .then((response) => {
         if (cancelled) return;
+        if (!response?.data) throw new Error("Session response is missing user data");
         setUser(response.data);
         setError(null);
         setStatus("authenticated");
@@ -68,6 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus("loading");
     try {
       const response = await api.get<ApiResponse<AuthUser>>("/api/v1/auth/me");
+      if (!response?.data) throw new Error("Session response is missing user data");
       setUser(response.data);
       setError(null);
       setStatus("authenticated");
@@ -95,6 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       email,
       password,
     });
+    if (!response?.data) throw new Error("Authentication response is missing user data");
     setUser(response.data);
     setError(null);
     setStatus("authenticated");

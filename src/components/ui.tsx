@@ -93,7 +93,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <header className="border-b border-slate-200/80 bg-white/90 shadow-sm backdrop-blur-xl md:hidden">
         <div className="flex items-center justify-between gap-3 px-4 py-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-lg font-bold tracking-tight"><span className="grid h-8 w-8 place-items-center rounded-xl bg-indigo-600 text-xs text-white shadow-sm shadow-indigo-200">A</span>AppAnalytics</div>
+            <Link href="/" aria-label="AppAnalytics home" className="flex items-center gap-2 text-lg font-bold tracking-tight"><span className="grid h-8 w-8 place-items-center rounded-xl bg-indigo-600 text-xs text-white shadow-sm shadow-indigo-200">A</span>AppAnalytics</Link>
             <div className="truncate text-xs text-slate-500">{user?.email}</div>
           </div>
           <Button className="shrink-0" onClick={() => void onLogout()}>Sign out</Button>
@@ -118,7 +118,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <div className="min-h-screen">
         <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 shrink-0 flex-col border-r border-slate-200/80 bg-white/90 shadow-[8px_0_30px_-30px_rgba(15,23,42,.45)] backdrop-blur-xl md:flex">
           <div className="shrink-0 border-b border-slate-100 px-5 py-5">
-            <div className="flex items-center gap-2 text-lg font-bold tracking-tight"><span className="grid h-9 w-9 place-items-center rounded-xl bg-indigo-600 text-sm text-white shadow-sm shadow-indigo-200">A</span>AppAnalytics</div>
+            <Link href="/" aria-label="AppAnalytics home" className="flex items-center gap-2 text-lg font-bold tracking-tight"><span className="grid h-9 w-9 place-items-center rounded-xl bg-indigo-600 text-sm text-white shadow-sm shadow-indigo-200">A</span>AppAnalytics</Link>
             <div className="ml-11 mt-0.5 text-[10px] font-semibold uppercase tracking-[.18em] text-slate-400">Finance workspace</div>
           </div>
           <nav className="min-h-0 flex-1 overflow-y-auto p-3">
@@ -198,14 +198,47 @@ export function Button(props: React.ButtonHTMLAttributes<HTMLButtonElement> & { 
 }
 
 export function Toast({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return <ToastContent key={message} message={message} onRetry={onRetry} />;
+}
+
+function ToastContent({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const [collapsed, setCollapsed] = useState(false);
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setCollapsed(true), 1500);
+    return () => window.clearTimeout(timeout);
+  }, []);
+
+  if (collapsed) {
+    return (
+      <button
+        type="button"
+        aria-label={`Open error details: ${message}`}
+        title="Open error details"
+        onClick={() => setCollapsed(false)}
+        className="fixed right-4 top-4 z-50 grid h-11 w-11 place-items-center rounded-full border border-red-300 bg-red-600 text-lg font-bold text-white shadow-lg transition hover:scale-105 hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
+      >
+        !
+      </button>
+    );
+  }
+
   return (
     <div
       role="alert"
       aria-live="assertive"
-      className="fixed right-4 top-4 z-50 flex max-w-xl items-center gap-4 rounded-xl border border-red-200 bg-white p-4 text-sm text-red-800 shadow-lg"
+      className="fixed right-4 top-4 z-50 flex max-w-xl items-center gap-3 rounded-xl border border-red-200 bg-white p-4 text-sm text-red-800 shadow-lg"
     >
-      <p>{message}</p>
+      <p className="min-w-0 flex-1">{message}</p>
       <Button className="shrink-0" onClick={onRetry}>Retry</Button>
+      <button
+        type="button"
+        aria-label="Collapse error details"
+        onClick={() => setCollapsed(true)}
+        className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-lg text-red-700 transition hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
+      >
+        −
+      </button>
     </div>
   );
 }

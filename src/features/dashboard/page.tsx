@@ -36,7 +36,8 @@ export default function DashboardFeaturePage() {
           api.get<ApiResponse<Settings>>("/api/v1/settings"),
           api.get<ApiResponse<MonthlyReport>>("/api/v1/reports/monthly").catch(() => null),
         ]);
-        setHealth(h);
+        if (!h || !s?.data) throw new Error("Dashboard response is missing health or settings data");
+        setHealth(h ?? null);
         setSettings(s.data);
         setMonthly(m?.data ?? null);
       } catch (e) {
@@ -54,7 +55,8 @@ export default function DashboardFeaturePage() {
     ])
       .then(([most, least]) => {
         if (cancelled) return;
-        setSpendResult({ limit: itemLimit, data: { mostSpent: most.data, leastSpent: least.data } });
+        if (!most?.data || !least?.data) throw new Error("Item spending response is missing report data");
+        setSpendResult({ limit: itemLimit, data: { mostSpent: most?.data, leastSpent: least?.data } });
       })
       .catch((cause: unknown) => {
         if (!cancelled) setSpendResult({ limit: itemLimit, error: cause instanceof Error ? cause.message : "Failed to load item spending" });
@@ -66,14 +68,14 @@ export default function DashboardFeaturePage() {
   const currentSpendResult = spendResult?.limit === itemLimit ? spendResult : null;
   const spendLoading = currentSpendResult === null;
   const spendError = currentSpendResult && "error" in currentSpendResult ? currentSpendResult.error : null;
-  const mostSpent = currentSpendResult && "data" in currentSpendResult ? currentSpendResult.data.mostSpent : null;
-  const leastSpent = currentSpendResult && "data" in currentSpendResult ? currentSpendResult.data.leastSpent : null;
+  const mostSpent = currentSpendResult && "data" in currentSpendResult ? currentSpendResult.data?.mostSpent ?? null : null;
+  const leastSpent = currentSpendResult && "data" in currentSpendResult ? currentSpendResult.data?.leastSpent ?? null : null;
 
-  const totals = monthly?.rows.reduce(
+  const totals = monthly?.rows?.reduce(
     (acc, row) => {
-      acc.debit += Number(row.debit_total);
-      acc.credit += Number(row.credit_total);
-      acc.net += Number(row.net_total);
+      acc.debit += Number(row?.debit_total);
+      acc.credit += Number(row?.credit_total);
+      acc.net += Number(row?.net_total);
       return acc;
     },
     { debit: 0, credit: 0, net: 0 },
@@ -88,7 +90,7 @@ export default function DashboardFeaturePage() {
         <Stat label="API status" value={health?.status ?? "…"} />
         <Stat label="Database" value={health?.database ?? "…"} />
         <Stat label="Environment" value={health?.environment ?? "…"} />
-        <Stat label="Auto-merge exact" value={settings ? (settings.auto_merge_exact ? "On" : "Off") : "…"} />
+        <Stat label="Auto-merge exact" value={settings ? (settings?.auto_merge_exact ? "On" : "Off") : "…"} />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-2">
@@ -102,7 +104,7 @@ export default function DashboardFeaturePage() {
                 <div><div className="text-slate-500">Credit</div><div className="font-semibold">{totals?.credit.toFixed(2)}</div></div>
                 <div><div className="text-slate-500">Net</div><div className="font-semibold">{totals?.net.toFixed(2)}</div></div>
               </div>
-              <div className="text-slate-500">Periods: {monthly.rows.length} · Undated buckets: {monthly.undated.length}</div>
+              <div className="text-slate-500">Periods: {monthly?.rows?.length ?? 0} · Undated buckets: {monthly?.undated?.length ?? 0}</div>
             </div>
           )}
         </Card>
@@ -112,10 +114,10 @@ export default function DashboardFeaturePage() {
             <div className="text-sm text-slate-500">Loading…</div>
           ) : (
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-              <div><dt className="text-slate-500">Workspace email</dt><dd className="font-medium">{settings.email}</dd></div>
-              <div><dt className="text-slate-500">Authentication</dt><dd className="font-medium">{settings.auth_enabled ? "Enabled" : "Disabled"}</dd></div>
-              <div><dt className="text-slate-500">Auto-merge exact</dt><dd className="font-medium">{settings.auto_merge_exact ? "On" : "Off"}</dd></div>
-              <div><dt className="text-slate-500">Workspace user ID</dt><dd className="font-medium">{settings.user_id}</dd></div>
+              <div><dt className="text-slate-500">Workspace email</dt><dd className="font-medium">{settings?.email}</dd></div>
+              <div><dt className="text-slate-500">Authentication</dt><dd className="font-medium">{settings?.auth_enabled ? "Enabled" : "Disabled"}</dd></div>
+              <div><dt className="text-slate-500">Auto-merge exact</dt><dd className="font-medium">{settings?.auto_merge_exact ? "On" : "Off"}</dd></div>
+              <div><dt className="text-slate-500">Workspace user ID</dt><dd className="font-medium">{settings?.user_id}</dd></div>
             </dl>
           )}
         </Card>
@@ -176,22 +178,23 @@ export default function DashboardFeaturePage() {
 }
 
 function MonthlySpendTrend({ report }: { report: MonthlyReport | null }) {
-  if (!report || report.rows.length === 0) {
+  const rows = report?.rows ?? [];
+  if (rows.length === 0) {
     return <Empty>No monthly spending data available yet.</Empty>;
   }
 
-  const currencies = Array.from(new Set(report.rows.map((row) => row.currency))).sort();
+  const currencies = Array.from(new Set(rows.map((row) => row?.currency).filter((currency): currency is string => Boolean(currency)))).sort();
   const colors = ["#4f46e5", "#0f766e", "#db2777", "#d97706"];
 
   return (
     <div className="space-y-5">
       {currencies.map((currency, currencyIndex) => {
-        const rows = report.rows
-          .filter((row) => row.currency === currency)
-          .sort((a, b) => a.period_start.localeCompare(b.period_start))
+        const currencyRows = rows
+          .filter((row) => row?.currency === currency)
+          .sort((a, b) => (a?.period_start ?? "").localeCompare(b?.period_start ?? ""))
           .slice(-12);
-        const values = rows.map((row) => {
-          const value = Number(row.debit_total);
+        const values = currencyRows.map((row) => {
+          const value = Number(row?.debit_total);
           return Number.isFinite(value) ? Math.max(0, value) : 0;
         });
         const maxValue = Math.max(1, ...values);
@@ -205,7 +208,7 @@ function MonthlySpendTrend({ report }: { report: MonthlyReport | null }) {
         const chartWidth = width - left - right;
         const chartHeight = height - top - bottom;
         const baseline = top + chartHeight;
-        const points = rows.map((row, index) => {
+        const points = currencyRows.map((row, index) => {
           const value = values[index];
           return {
             row,
@@ -245,13 +248,13 @@ function MonthlySpendTrend({ report }: { report: MonthlyReport | null }) {
                 <path d={areaPath} fill={color} fillOpacity=".1" />
                 <path className="dashboard-trend-line" pathLength="1" d={linePath} fill="none" stroke={color} strokeWidth="3" vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round" />
                 {points.map((point, index) => (
-                  <g key={`${point.row.period_start}-${index}`}>
+                  <g key={`${point.row?.period_start ?? "unknown"}-${index}`}>
                     <circle cx={point.x} cy={point.y} r="8" fill={color} fillOpacity=".12" />
-                    <circle cx={point.x} cy={point.y} r="4" fill="white" stroke={color} strokeWidth="2" tabIndex={0} aria-label={`${point.row.period_start}: ${formatSpendAmount(currency, point.value)}`}>
-                      <title>{`${point.row.period_start}: ${formatSpendAmount(currency, point.value)}`}</title>
+                    <circle cx={point.x} cy={point.y} r="4" fill="white" stroke={color} strokeWidth="2" tabIndex={0} aria-label={`${point.row?.period_start ?? "unknown"}: ${formatSpendAmount(currency, point.value)}`}>
+                      <title>{`${point.row?.period_start ?? "unknown"}: ${formatSpendAmount(currency, point.value)}`}</title>
                     </circle>
                     {(index % labelStep === 0 || index === points.length - 1) ? (
-                      <text x={point.x} y={height - 12} textAnchor="middle" fill="#94a3b8" fontSize="10">{formatPeriodLabel(point.row.period_start)}</text>
+                      <text x={point.x} y={height - 12} textAnchor="middle" fill="#94a3b8" fontSize="10">{formatPeriodLabel(point.row?.period_start ?? "")}</text>
                     ) : null}
                   </g>
                 ))}
@@ -284,8 +287,8 @@ function ItemSpendChart({
   report: ItemReport | null;
   ranking: "most_spent" | "least_spent";
 }) {
-  const rows = report?.rows ?? [];
-  const currencies = Array.from(new Set(rows.map((row) => row.currency))).sort();
+  const rows = (report?.rows ?? []).filter((row) => row != null);
+  const currencies = Array.from(new Set(rows.map((row) => row?.currency).filter((currency): currency is string => Boolean(currency)))).sort();
 
   return (
     <section className="rounded-2xl border border-slate-200/80 bg-gradient-to-br from-white to-slate-50/70 p-4 sm:p-5">
@@ -302,12 +305,12 @@ function ItemSpendChart({
         <div className="space-y-5">
           {currencies.map((currency) => {
             const currencyRows = rows
-              .filter((row) => row.currency === currency)
+              .filter((row) => row?.currency === currency)
               .sort((a, b) => ranking === "most_spent"
-                ? Number(b.debit_total) - Number(a.debit_total)
-                : Number(a.debit_total) - Number(b.debit_total));
+                ? Number(b?.debit_total) - Number(a?.debit_total)
+                : Number(a?.debit_total) - Number(b?.debit_total));
             const slices = currencyRows.map((row, index) => {
-              const value = Number(row.debit_total);
+              const value = Number(row?.debit_total);
               return {
                 row,
                 index,
@@ -337,11 +340,11 @@ function ItemSpendChart({
                           const nextAngle = angle + sweep;
                           const color = spendColor(slice.index);
                           const share = slice.value / total * 100;
-                          const label = `${slice.row.name}: ${formatSpendAmount(currency, slice.value)} (${share.toFixed(1)}% of spend)`;
+                          const label = `${slice.row?.name ?? "Unnamed item"}: ${formatSpendAmount(currency, slice.value)} (${share.toFixed(1)}% of spend)`;
                           const path = donutSlicePath(angle, nextAngle);
                           angle = nextAngle;
                           return (
-                            <path key={`${slice.row.item_id ?? slice.row.normalized_name}-${currency}`} d={path} fill={color} stroke="white" strokeWidth="2" tabIndex={0} aria-label={label}>
+                            <path key={`${slice.row?.item_id ?? slice.row?.normalized_name}-${currency}`} d={path} fill={color} stroke="white" strokeWidth="2" tabIndex={0} aria-label={label}>
                               <title>{label}</title>
                             </path>
                           );
@@ -359,7 +362,7 @@ function ItemSpendChart({
                   <ol className="w-full space-y-3">
                     {slices.map(({ row, value, index }) => (
                       <ItemSpendLegend
-                        key={`${row.item_id ?? row.normalized_name}-${currency}`}
+                        key={`${row?.item_id ?? row?.normalized_name}-${currency}`}
                         row={row}
                         rank={index + 1}
                         value={value}
@@ -399,12 +402,12 @@ function ItemSpendLegend({
       <span className="w-5 shrink-0 text-right text-[11px] font-semibold tabular-nums text-slate-400">{String(rank).padStart(2, "0")}</span>
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-2">
-          {row.item_id ? (
-            <Link className="truncate font-medium text-slate-700 hover:text-indigo-700" href={`/items?item_id=${row.item_id}`} title={row.name}>{row.name}</Link>
-          ) : <span className="truncate font-medium text-slate-700" title={row.name}>{row.name}</span>}
-          <span className="shrink-0 text-xs font-semibold tabular-nums text-slate-700">{formatSpendAmount(row.currency, value)}</span>
+          {row?.item_id ? (
+            <Link className="truncate font-medium text-slate-700 hover:text-indigo-700" href={`/items?item_id=${row.item_id}`} title={row?.name ?? ""}>{row?.name}</Link>
+          ) : <span className="truncate font-medium text-slate-700" title={row?.name ?? ""}>{row?.name}</span>}
+          <span className="shrink-0 text-xs font-semibold tabular-nums text-slate-700">{formatSpendAmount(row?.currency ?? "", value)}</span>
         </div>
-        <div className="mt-0.5 text-[11px] text-slate-400">{share.toFixed(1)}% of {row.currency} spend</div>
+        <div className="mt-0.5 text-[11px] text-slate-400">{share.toFixed(1)}% of {row?.currency ?? "unknown"} spend</div>
       </div>
     </li>
   );

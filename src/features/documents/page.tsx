@@ -29,6 +29,7 @@ export default function DocumentsFeaturePage() {
       });
       if (includeDeletedRows) params.set("include_deleted_items", "true");
       const response = await api.get<ApiResponse<DocumentDetail[]>>(`/api/v1/documents?${params}`);
+      if (!response?.data) throw new Error("Documents response is missing data");
       setDocuments(response.data);
       setSelectedByDocument({});
     } catch (e) {
@@ -46,6 +47,7 @@ export default function DocumentsFeaturePage() {
     });
     void api.get<ApiResponse<DocumentDetail[]>>(`/api/v1/documents?${params}`)
       .then((response) => {
+        if (!response?.data) throw new Error("Documents response is missing data");
         if (!cancelled) { setDocuments(response.data); setInitialLoading(false); }
       })
       .catch((e: unknown) => {
@@ -92,7 +94,7 @@ export default function DocumentsFeaturePage() {
       const response = await api.post<ApiResponse<{ resolution: string }>>(
         `/api/v1/documents/${documentId}/resolve-duplicate`, { action },
       );
-      setNotice(response.data.resolution === "replaced"
+      setNotice(response?.data?.resolution === "replaced"
         ? "Duplicate resolved. The earlier document was moved to deleted documents."
         : "Both documents have been kept.");
       await load();
@@ -122,11 +124,15 @@ export default function DocumentsFeaturePage() {
   }
 
   async function updateReview(documentId: string, item: DocumentItem) {
+    if (!item?.id) {
+      setError("The transaction has no ID.");
+      return;
+    }
     setBusy(item.id);
     setError(null);
     try {
       await api.patch(`/api/v1/documents/${documentId}/transactions/${item.id}/review`, {
-        needs_review: !item.needs_review,
+        needs_review: !item?.needs_review,
       });
       await load();
     } catch (e) {
@@ -137,6 +143,10 @@ export default function DocumentsFeaturePage() {
   }
 
   async function deleteItem(documentId: string, item: DocumentItem) {
+    if (!item?.id) {
+      setError("The transaction has no ID.");
+      return;
+    }
     setBusy(item.id);
     setError(null);
     try {
@@ -150,6 +160,10 @@ export default function DocumentsFeaturePage() {
   }
 
   async function restoreItem(documentId: string, item: DocumentItem) {
+    if (!item?.id) {
+      setError("The transaction has no ID.");
+      return;
+    }
     setBusy(item.id);
     setError(null);
     try {
@@ -206,7 +220,7 @@ export default function DocumentsFeaturePage() {
       {error ? <div className="mb-4"><ErrorBox message={error} /></div> : null}
       {notice ? <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</div> : null}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white/90 p-4 shadow-sm">
-        <div className="text-sm text-slate-600">{documents.length} document group(s) loaded</div>
+        <div className="text-sm text-slate-600">{documents?.length ?? 0} document group(s) loaded</div>
         <div className="flex flex-wrap gap-4">
           <label className="flex items-center gap-2 text-sm text-slate-600">
             <input type="checkbox" checked={showDeletedDocuments} onChange={(event) => { const nextValue = event.target.checked; setShowDeletedDocuments(nextValue); void load(showDeletedRows, nextValue); }} />
@@ -219,13 +233,14 @@ export default function DocumentsFeaturePage() {
         </div>
       </div>
 
-      {initialLoading ? <div aria-label="Loading documents" className="space-y-4">{[0, 1, 2].map((row) => <div key={row} className="h-52 animate-pulse rounded-2xl border border-slate-200 bg-white p-5"><div className="h-5 w-1/3 rounded bg-slate-100" /><div className="mt-6 h-24 rounded-xl bg-slate-100" /></div>)}</div> : documents.length === 0 ? <Empty>No documents yet. Upload files first.</Empty> : (
+      {initialLoading ? <div aria-label="Loading documents" className="space-y-4">{[0, 1, 2].map((row) => <div key={row} className="h-52 animate-pulse rounded-2xl border border-slate-200 bg-white p-5"><div className="h-5 w-1/3 rounded bg-slate-100" /><div className="mt-6 h-24 rounded-xl bg-slate-100" /></div>)}</div> : (documents?.length ?? 0) === 0 ? <Empty>No documents yet. Upload files first.</Empty> : (
         <div className="space-y-6">
-          {documents.map((doc) => {
-            const selectedIds = selectedByDocument[doc.id] ?? [];
+          {(documents ?? []).map((doc, index) => {
+            if (!doc) return null;
+            const selectedIds = selectedByDocument[doc?.id ?? String(index)] ?? [];
             return (
               <DocumentGroupCard
-                key={doc.id}
+                key={doc?.id ?? index}
                 document={doc}
                 selectedIds={selectedIds}
                 busy={busy}
