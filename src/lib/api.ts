@@ -10,8 +10,6 @@ export type ApiResponse<T> = {
   meta: Record<string, unknown>;
 };
 
-type ErrorEnvelope = { error: ApiError };
-
 export class ApiRequestError extends Error {
   constructor(
     message: string,
@@ -23,27 +21,70 @@ export class ApiRequestError extends Error {
   }
 }
 
+export const API_UNAUTHORIZED_EVENT = "app:api-unauthorized";
+
+function getApiError(value: unknown): { message?: string; code?: string } | null {
+  if (typeof value !== "object" || value === null || !("error" in value)) return null;
+  const error = value.error;
+  if (typeof error !== "object" || error === null) return null;
+
+  const record = error as Record<string, unknown>;
+  return {
+    message: typeof record.message === "string" ? record.message : undefined,
+    code: typeof record.code === "string" ? record.code : undefined,
+  };
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
-    ...init,
-    credentials: "same-origin",
-    headers: {
-      ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
-      ...(init?.headers ?? {}),
-    },
-    cache: "no-store",
-  });
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      ...init,
+      credentials: "same-origin",
+      headers: {
+        ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+        ...(init?.headers ?? {}),
+      },
+      cache: "no-store",
+    });
+  } catch (cause) {
+    if (cause instanceof TypeError) {
+      throw new ApiRequestError("The server is temporarily unavailable. Please try again.", 0);
+    }
+    throw cause;
+  }
 
   const text = await res.text();
-  const json = text ? (JSON.parse(text) as unknown) : null;
+  let json: unknown = null;
+  let invalidJson = false;
+  if (text) {
+    try {
+      json = JSON.parse(text) as unknown;
+    } catch (cause) {
+      if (!(cause instanceof SyntaxError)) throw cause;
+      invalidJson = true;
+    }
+  }
 
   if (!res.ok) {
-    const err = (json as ErrorEnvelope | null)?.error;
+    if (res.status === 401 && typeof window !== "undefined") {
+      window.dispatchEvent(new Event(API_UNAUTHORIZED_EVENT));
+    }
+    const err = getApiError(json);
     throw new ApiRequestError(
-      err?.message || `Request failed (${res.status})`,
+      res.status >= 500
+        ? "The server is temporarily unavailable. Please try again."
+        : err?.message || (
+          res.status === 401
+            ? "Your session has expired. Please sign in again."
+            : `Request failed (${res.status})`
+        ),
       res.status,
       err?.code,
     );
+  }
+  if (invalidJson) {
+    throw new ApiRequestError("The server returned an invalid response. Please try again.", res.status);
   }
   return json as T;
 }

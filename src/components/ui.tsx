@@ -24,17 +24,34 @@ export function Shell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (user && authPage) router.replace("/");
-    else if (!user && status === "unauthenticated" && !authPage) router.replace("/login");
+    else if (!user && (status === "unauthenticated" || status === "error") && !authPage) {
+      router.replace("/login");
+    }
   }, [authPage, router, status, user]);
 
   if (status === "loading") {
+    if (authPage && error) {
+      return (
+        <>
+          {children}
+          <Toast message={error} onRetry={() => void refresh()} />
+        </>
+      );
+    }
     return <div className="p-8 text-center text-sm text-slate-600">Checking your session…</div>;
   }
   if (status === "error") {
+    if (authPage) {
+      return (
+        <>
+          {children}
+          <Toast message={error ?? "The server is temporarily unavailable. Please try again."} onRetry={() => void refresh()} />
+        </>
+      );
+    }
     return (
-      <div className="mx-auto mt-12 max-w-lg rounded-xl border border-red-200 bg-white p-6 text-sm">
-        <p className="text-red-800">{error ?? "Could not verify the session."}</p>
-        <Button className="mt-4" onClick={() => void refresh()}>Retry</Button>
+      <div className="min-h-screen bg-slate-50">
+        <p className="p-8 text-center text-sm text-slate-600">Redirecting to sign in…</p>
       </div>
     );
   }
@@ -164,6 +181,19 @@ export function Button(props: React.ButtonHTMLAttributes<HTMLButtonElement> & { 
       {...rest}
       className={`inline-flex items-center rounded-lg border px-3 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 ${tones[tone]} ${className}`}
     />
+  );
+}
+
+export function Toast({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div
+      role="alert"
+      aria-live="assertive"
+      className="fixed right-4 top-4 z-50 flex max-w-xl items-center gap-4 rounded-xl border border-red-200 bg-white p-4 text-sm text-red-800 shadow-lg"
+    >
+      <p>{message}</p>
+      <Button className="shrink-0" onClick={onRetry}>Retry</Button>
+    </div>
   );
 }
 

@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
-import { Button, Card, Input } from "@/components/ui";
+import { Button, Card, Input, Toast } from "@/components/ui";
+import { ApiRequestError } from "@/lib/api";
 import { useAuth } from "./auth-provider";
 
 export function AuthForm({ mode }: { mode: "login" | "register" }) {
@@ -12,26 +13,38 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [toastError, setToastError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const isRegister = mode === "register";
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function authenticate() {
     setBusy(true);
     setError(null);
+    setToastError(null);
     try {
       if (isRegister) await register(email, password);
       else await login(email, password);
       router.replace("/");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Authentication failed");
+      const message = cause instanceof Error ? cause.message : "Authentication failed";
+      if (cause instanceof ApiRequestError && (cause.status === 0 || cause.status >= 500)) {
+        setToastError(message);
+      } else {
+        setError(message);
+      }
     } finally {
       setBusy(false);
     }
   }
 
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void authenticate();
+  }
+
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
+      {toastError ? <Toast message={toastError} onRetry={() => void authenticate()} /> : null}
       <Card className="w-full max-w-md" title={isRegister ? "Create your account" : "Sign in"}>
         <form className="space-y-4" onSubmit={(event) => void submit(event)}>
           <div>

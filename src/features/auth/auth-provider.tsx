@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ApiRequestError, api } from "@/lib/api";
+import { API_UNAUTHORIZED_EVENT, ApiRequestError, api } from "@/lib/api";
 import type { ApiResponse, AuthUser } from "@/lib/types";
 
 type AuthStatus = "loading" | "authenticated" | "unauthenticated" | "error";
@@ -31,6 +31,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    const onUnauthorized = () => {
+      setUser(null);
+      setError(null);
+      setStatus("unauthenticated");
+    };
+    window.addEventListener(API_UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => window.removeEventListener(API_UNAUTHORIZED_EVENT, onUnauthorized);
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     void api.get<ApiResponse<AuthUser>>("/api/v1/auth/me")
       .then((response) => {
@@ -47,6 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setStatus("unauthenticated");
           return;
         }
+        setUser(null);
         setError(cause instanceof Error ? cause.message : "Could not verify the session");
         setStatus("error");
       });
@@ -54,6 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refresh = useCallback(async () => {
+    setStatus("loading");
     try {
       const response = await api.get<ApiResponse<AuthUser>>("/api/v1/auth/me");
       setUser(response.data);
@@ -66,6 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setStatus("unauthenticated");
         return;
       }
+      setUser(null);
       setError(cause instanceof Error ? cause.message : "Could not verify the session");
       setStatus("error");
     }
@@ -76,6 +89,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     email: string,
     password: string,
   ) => {
+    setError(null);
+    setStatus("unauthenticated");
     const response = await api.post<ApiResponse<AuthUser>>(`/api/v1/auth/${endpoint}`, {
       email,
       password,
