@@ -15,8 +15,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AppAnalytics",
-  description: "Receipt/ledger extraction, dedupe review, and reports",
+  title: "AppAnalytics | Your receipts, understood",
+  description: "Organize receipts, review item-level spending, and understand your expenses in one workspace.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

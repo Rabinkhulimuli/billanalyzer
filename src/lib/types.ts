@@ -36,6 +36,7 @@ export type Document = {
   document_total: string | null;
   vendor: string | null;
   external_ref: string | null;
+  duplicate_of_document_id: string | null;
   uploaded_at: string;
   processed_at: string | null;
   deleted_at: string | null;
@@ -210,8 +211,8 @@ export type TotalsRow = {
 };
 
 export type MonthlyReport = { granularity: string; rows: PeriodRow[]; totals: PeriodTotals[]; undated: TotalsRow[] };
-export type ItemReportRow = TotalsRow & { item_id: string | null; name: string; normalized_name: string; unit_token: string | null };
-export type ItemReport = { rows: ItemReportRow[]; undated: TotalsRow[] };
+export type ItemReportRow = TotalsRow & { item_id: string | null; name: string; normalized_name: string; unit_token: string | null; source_currencies: string[] };
+export type ItemReport = { rows: ItemReportRow[]; undated: TotalsRow[]; display_currency: string | null; exchange_rate_provider: string | null };
 export type LedgerRow = {
   id: string;
   txn_date: string;

@@ -10,17 +10,20 @@ import { Button, Empty, ErrorBox, PageHeader } from "@/components/ui";
 export default function DocumentsFeaturePage() {
   const [documents, setDocuments] = useState<DocumentDetail[]>([]);
   const [showDeletedRows, setShowDeletedRows] = useState(false);
+  const [showDeletedDocuments, setShowDeletedDocuments] = useState(false);
   const [selectedByDocument, setSelectedByDocument] = useState<Record<string, string[]>>({});
   const focusDocumentId = useRef<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [initialLoading, setInitialLoading] = useState(true);
 
-  async function load(includeDeletedRows = showDeletedRows) {
+  async function load(includeDeletedRows = showDeletedRows, includeDeletedDocuments = showDeletedDocuments) {
     setError(null);
     try {
       const params = new URLSearchParams({
         include_transactions: "true",
+        include_deleted: String(includeDeletedDocuments),
         page: "1",
         page_size: "100",
       });
@@ -37,15 +40,16 @@ export default function DocumentsFeaturePage() {
     let cancelled = false;
     const params = new URLSearchParams({
       include_transactions: "true",
+      include_deleted: "false",
       page: "1",
       page_size: "100",
     });
     void api.get<ApiResponse<DocumentDetail[]>>(`/api/v1/documents?${params}`)
       .then((response) => {
-        if (!cancelled) setDocuments(response.data);
+        if (!cancelled) { setDocuments(response.data); setInitialLoading(false); }
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load document groups");
+        if (!cancelled) { setError(e instanceof Error ? e.message : "Failed to load document groups"); setInitialLoading(false); }
       });
     focusDocumentId.current = new URLSearchParams(window.location.search).get("document_id");
     return () => { cancelled = true; };
@@ -74,6 +78,26 @@ export default function DocumentsFeaturePage() {
       await load();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Document action failed");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function resolveDuplicate(documentId: string, action: "replace" | "keep_both") {
+    if (action === "replace" && !window.confirm("Replace the earlier matching document? It will be moved to deleted documents.")) return;
+    setBusy(`${documentId}-duplicate`);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await api.post<ApiResponse<{ resolution: string }>>(
+        `/api/v1/documents/${documentId}/resolve-duplicate`, { action },
+      );
+      setNotice(response.data.resolution === "replaced"
+        ? "Duplicate resolved. The earlier document was moved to deleted documents."
+        : "Both documents have been kept.");
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not resolve duplicate");
     } finally {
       setBusy(null);
     }
@@ -181,23 +205,21 @@ export default function DocumentsFeaturePage() {
       />
       {error ? <div className="mb-4"><ErrorBox message={error} /></div> : null}
       {notice ? <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</div> : null}
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white/90 p-4 shadow-sm">
         <div className="text-sm text-slate-600">{documents.length} document group(s) loaded</div>
-        <label className="flex items-center gap-2 text-sm text-slate-600">
-          <input
-            type="checkbox"
-            checked={showDeletedRows}
-            onChange={(event) => {
-              const nextValue = event.target.checked;
-              setShowDeletedRows(nextValue);
-              void load(nextValue);
-            }}
-          />
-          Show deleted transaction rows
-        </label>
+        <div className="flex flex-wrap gap-4">
+          <label className="flex items-center gap-2 text-sm text-slate-600">
+            <input type="checkbox" checked={showDeletedDocuments} onChange={(event) => { const nextValue = event.target.checked; setShowDeletedDocuments(nextValue); void load(showDeletedRows, nextValue); }} />
+            Show deleted documents
+          </label>
+          <label className="flex items-center gap-2 text-sm text-slate-600">
+            <input type="checkbox" checked={showDeletedRows} onChange={(event) => { const nextValue = event.target.checked; setShowDeletedRows(nextValue); void load(nextValue); }} />
+            Show deleted transaction rows
+          </label>
+        </div>
       </div>
 
-      {documents.length === 0 ? <Empty>No documents yet. Upload files first.</Empty> : (
+      {initialLoading ? <div aria-label="Loading documents" className="space-y-4">{[0, 1, 2].map((row) => <div key={row} className="h-52 animate-pulse rounded-2xl border border-slate-200 bg-white p-5"><div className="h-5 w-1/3 rounded bg-slate-100" /><div className="mt-6 h-24 rounded-xl bg-slate-100" /></div>)}</div> : documents.length === 0 ? <Empty>No documents yet. Upload files first.</Empty> : (
         <div className="space-y-6">
           {documents.map((doc) => {
             const selectedIds = selectedByDocument[doc.id] ?? [];
@@ -209,6 +231,7 @@ export default function DocumentsFeaturePage() {
                 busy={busy}
                 onReprocess={(id) => void actOnDocument(id, "reprocess")}
                 onDeleteDocument={(id) => void actOnDocument(id, "delete")}
+                onResolveDuplicate={(id, action) => void resolveDuplicate(id, action)}
                 onMergeSelected={(id) => void mergeSelected(id)}
                 onClearSelection={(id) => setSelectedByDocument((current) => ({ ...current, [id]: [] }))}
                 onToggleSelected={toggleSelected}

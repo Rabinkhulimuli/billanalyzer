@@ -1,6 +1,7 @@
 "use client";
 
 import { TransactionCard, type TransactionDraft } from "@/components/transaction-card";
+import Link from "next/link";
 import { Badge, Button, Card, Empty, statusTone } from "@/components/ui";
 import type { DocumentDetail, DocumentItem } from "@/lib/types";
 
@@ -10,6 +11,7 @@ type Props = {
   busy: string | null;
   onReprocess: (documentId: string) => void;
   onDeleteDocument: (documentId: string) => void;
+  onResolveDuplicate: (documentId: string, action: "replace" | "keep_both") => void;
   onMergeSelected: (documentId: string) => void;
   onClearSelection: (documentId: string) => void;
   onToggleSelected: (documentId: string, transactionId: string, checked: boolean) => void;
@@ -25,6 +27,7 @@ export function DocumentGroupCard({
   busy,
   onReprocess,
   onDeleteDocument,
+  onResolveDuplicate,
   onMergeSelected,
   onClearSelection,
   onToggleSelected,
@@ -41,6 +44,7 @@ export function DocumentGroupCard({
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="break-all text-lg font-semibold text-slate-900">{doc.original_filename}</h2>
               <Badge tone={statusTone(doc.status)}>{doc.status}</Badge>
+              {doc.deleted_at ? <Badge tone="slate">deleted</Badge> : null}
             </div>
             <div className="mt-2 break-all font-mono text-xs text-slate-500">Document ID: {doc.id}</div>
             <div className="mt-1 text-xs text-slate-500">
@@ -49,10 +53,25 @@ export function DocumentGroupCard({
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button disabled={busy !== null} onClick={() => onReprocess(doc.id)}>
-              {busy === `${doc.id}-reprocess` ? "Queueing…" : "Reprocess"}
-            </Button>
-            <Button tone="danger" disabled={busy !== null} onClick={() => onDeleteDocument(doc.id)}>Delete document</Button>
+            {doc.duplicate_of_document_id && !doc.deleted_at ? (
+              <div className="w-full rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950 sm:min-w-[24rem]">
+                <div className="font-semibold">Possible repeat bill detected</div>
+                <p className="mt-1 text-amber-800">This file matches another document by vendor and reference. Choose how to keep your records.</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button tone="primary" disabled={busy !== null} onClick={() => onResolveDuplicate(doc.id, "replace")}>
+                    {busy === `${doc.id}-duplicate` ? "Resolving…" : "Replace earlier bill"}
+                  </Button>
+                  <Button disabled={busy !== null} onClick={() => onResolveDuplicate(doc.id, "keep_both")}>Keep both</Button>
+                </div>
+                <Link className="mt-2 inline-block font-mono text-xs text-amber-800 underline decoration-amber-300 underline-offset-2" href={`/documents?document_id=${doc.duplicate_of_document_id}`}>Open matched document · {doc.duplicate_of_document_id.slice(0, 8)}</Link>
+              </div>
+            ) : null}
+            {!doc.deleted_at ? <>
+              <Button disabled={busy !== null} onClick={() => onReprocess(doc.id)}>
+                {busy === `${doc.id}-reprocess` ? "Queueing…" : "Reprocess"}
+              </Button>
+              <Button tone="danger" disabled={busy !== null} onClick={() => onDeleteDocument(doc.id)}>Delete document</Button>
+            </> : null}
           </div>
         </div>
 
@@ -73,6 +92,8 @@ export function DocumentGroupCard({
             </div>
           ))}
         </div>
+
+        {doc.deleted_at ? <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">This document is in deleted records and is shown read-only.</div> : null}
 
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-sm font-semibold text-slate-800">
@@ -96,6 +117,7 @@ export function DocumentGroupCard({
               <TransactionCard
                 key={item.id}
                 item={item}
+                documentDeleted={doc.deleted_at !== null}
                 busy={busy !== null}
                 selectable
                 selected={selectedIds.includes(item.id)}

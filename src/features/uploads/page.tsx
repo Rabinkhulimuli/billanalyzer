@@ -15,6 +15,8 @@ export default function UploadsFeaturePage() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<UploadBatch | null>(null);
   const [batches, setBatches] = useState<UploadBatch[]>([]);
+  const [loadingBatches, setLoadingBatches] = useState(true);
+  const [selectedNames, setSelectedNames] = useState<string[]>([]);
 
   async function loadBatches() {
     const res = await api.get<ApiResponse<UploadBatch[]>>("/api/v1/uploads/batches?page=1&page_size=20");
@@ -26,9 +28,9 @@ export default function UploadsFeaturePage() {
     (async () => {
       try {
         const res = await api.get<ApiResponse<UploadBatch[]>>("/api/v1/uploads/batches?page=1&page_size=20");
-        if (!cancelled) setBatches(res.data);
+        if (!cancelled) { setBatches(res.data); setLoadingBatches(false); }
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load batches");
+        if (!cancelled) { setError(e instanceof Error ? e.message : "Failed to load batches"); setLoadingBatches(false); }
       }
     })();
     return () => { cancelled = true; };
@@ -49,6 +51,7 @@ export default function UploadsFeaturePage() {
       setResult(res.data);
       await loadBatches();
       setFiles(null);
+      setSelectedNames([]);
       (e.target as HTMLFormElement).reset();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Upload failed");
@@ -67,7 +70,8 @@ export default function UploadsFeaturePage() {
           <form onSubmit={onSubmit} className="space-y-4">
             <div>
               <label className="mb-1 block text-sm font-medium text-slate-700">Files</label>
-              <Input type="file" multiple onChange={(e) => setFiles(e.target.files)} />
+              <Input type="file" multiple accept=".csv,.xls,.xlsx,.pdf,.png,.jpg,.jpeg,.tif,.tiff,.webp,.bmp" onChange={(e) => { setFiles(e.target.files); setSelectedNames(Array.from(e.target.files ?? []).map((file) => file.name)); }} />
+              {selectedNames.length ? <div className="mt-3 rounded-xl border border-indigo-100 bg-indigo-50/60 p-3 text-sm text-indigo-950"><div className="font-semibold">{selectedNames.length} file{selectedNames.length === 1 ? "" : "s"} ready</div><ul className="mt-2 max-h-24 space-y-1 overflow-auto text-xs text-indigo-800">{selectedNames.map((name, i) => <li key={`${name}-${i}`} className="truncate">{name}</li>)}</ul></div> : null}
               <p className="mt-1 text-xs text-slate-500">Supported: csv, xls, xlsx, pdf, png, jpg, jpeg, tif, tiff, webp, bmp.</p>
             </div>
             <div className="grid gap-3 md:grid-cols-2">
@@ -98,7 +102,7 @@ export default function UploadsFeaturePage() {
                 <Input value={hintDate} onChange={(e) => setHintDate(e.target.value)} placeholder="YYYY-MM-DD or BS date" />
               </div>
             </div>
-            <Button type="submit" tone="primary" disabled={busy}>{busy ? "Uploading…" : "Upload"}</Button>
+            <Button type="submit" tone="primary" disabled={busy}>{busy ? <><span className="mr-2 inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />Uploading {files?.length ?? ""} file{files?.length === 1 ? "" : "s"}…</> : "Upload batch"}</Button>
           </form>
         </Card>
 
@@ -130,7 +134,7 @@ export default function UploadsFeaturePage() {
 
       <div className="mt-6">
         <Card title="Recent batches">
-          {batches.length === 0 ? <Empty>No batches yet.</Empty> : (
+          {loadingBatches ? <div aria-label="Loading upload batches" className="animate-pulse space-y-3">{[0, 1, 2].map((row) => <div key={row} className="h-12 rounded-lg bg-slate-100" />)}</div> : batches.length === 0 ? <Empty>No batches yet.</Empty> : (
             <div className="overflow-auto">
               <table className="w-full text-left text-sm">
                 <thead className="text-slate-500"><tr><th className="py-2 pr-3">Batch</th><th className="py-2 pr-3">Status</th><th className="py-2 pr-3">Files</th><th className="py-2 pr-3">Created</th><th className="py-2">Finished</th></tr></thead>

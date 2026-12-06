@@ -24,7 +24,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
     try {
       if (isRegister) await register(email, password);
       else await login(email, password);
-      router.replace("/");
+      router.replace("/dashboard");
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Authentication failed";
       if (cause instanceof ApiRequestError && (cause.status === 0 || cause.status >= 500)) {

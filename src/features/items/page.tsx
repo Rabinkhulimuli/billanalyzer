@@ -12,6 +12,7 @@ export default function ItemsFeaturePage() {
   const [selected, setSelected] = useState<ItemDetail | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showDeleted, setShowDeleted] = useState(false);
+  const [listView, setListView] = useState<"cards" | "table">("cards");
   const [alias, setAlias] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -186,21 +187,18 @@ export default function ItemsFeaturePage() {
             <Input value={q} onChange={(event) => setQ(event.target.value)} placeholder="Search name or alias" />
             <Button onClick={() => void load()} disabled={busy !== null}>Search</Button>
           </div>
-          {items.length === 0 ? <Empty>No items found.</Empty> : (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
-              {items.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => void open(item.id)}
-                  className={`rounded-xl border p-4 text-left transition hover:border-slate-400 ${selected?.id === item.id ? "border-slate-900 bg-slate-50" : "border-slate-200 bg-white"}`}
-                >
-                  <div className="font-semibold text-slate-900">{item.canonical_name}</div>
-                  <div className="mt-1 break-all font-mono text-xs text-slate-500">{item.normalized_name}</div>
-                  <div className="mt-3 text-xs text-slate-600">Unit: {item.unit_token ?? "unspecified"}</div>
-                </button>
-              ))}
+          <div className="mb-3 flex justify-end">
+            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100/80 p-1" role="group" aria-label="Choose item list view">
+              <button type="button" onClick={() => setListView("cards")} aria-pressed={listView === "cards"} className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${listView === "cards" ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500 hover:text-slate-900"}`}>Cards</button>
+              <button type="button" onClick={() => setListView("table")} aria-pressed={listView === "table"} className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${listView === "table" ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500 hover:text-slate-900"}`}>Table</button>
             </div>
+          </div>
+          {items.length === 0 ? <Empty>No items found.</Empty> : (
+            listView === "cards" ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">{items.map((item) => (
+              <button key={item.id} type="button" onClick={() => void open(item.id)} className={`rounded-xl border p-4 text-left transition hover:-translate-y-0.5 hover:border-indigo-300 hover:shadow-md ${selected?.id === item.id ? "border-indigo-300 bg-indigo-50/60 ring-1 ring-indigo-100" : "border-slate-200 bg-white"}`}>
+                <div className="font-semibold text-slate-900">{item.canonical_name}</div><div className="mt-1 break-all font-mono text-xs text-slate-500">{item.normalized_name}</div><div className="mt-3 text-xs text-slate-600">Unit: {item.unit_token ?? "unspecified"}</div>
+              </button>
+            ))}</div> : <div className="overflow-auto rounded-xl border border-slate-200"><table className="w-full min-w-[460px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-3 py-2">Canonical item</th><th className="px-3 py-2">Normalized name</th><th className="px-3 py-2">Unit</th></tr></thead><tbody>{items.map((item) => <tr key={item.id} className={`border-t border-slate-100 transition hover:bg-indigo-50/50 ${selected?.id === item.id ? "bg-indigo-50/70" : ""}`}><td className="px-3 py-3 font-semibold text-slate-900"><button type="button" className="text-left hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-indigo-500" onClick={() => void open(item.id)}>{item.canonical_name}</button></td><td className="px-3 py-3 font-mono text-xs text-slate-500">{item.normalized_name}</td><td className="px-3 py-3 text-slate-600">{item.unit_token ?? "Unspecified"}</td></tr>)}</tbody></table></div>
           )}
         </Card>
 
